@@ -1,0 +1,66 @@
+PDF-to-EPUB conversion quality workflow
+
+Run from the existing project folder:
+  .\.venv\Scripts\python.exe convert_pdf.py "input.pdf" --output "runs\result.epub"
+  .\.venv\Scripts\python.exe verify_epub.py "runs\result.epub" --previews
+  .\.venv\Scripts\python.exe -m pytest -q
+
+Rules apply to the document's geometry and typography, not its filename,
+chapter names, page numbers, or subject matter.
+
+1. Extract spans, baselines, font properties, raster display bounds and paths.
+2. Infer repeated margins and progressing footer numbers conservatively.
+   A repeated prominent title is retained rather than deleted as a header.
+3. Decide among prose, code, prose panels, aligned tables, figures and formulas.
+   White paint rectangles are not treated as figure boundaries. A line cannot
+   be assigned to two regions. Intersecting blocks are never discarded whole.
+4. Reflow prose; preserve source heading levels and inferred alignment.
+   Code uses baselines and character spacing. Tables recover columns from raw
+   character geometry even when extraction merged adjacent cells. Reorder grid
+   candidates by physical baseline before clustering spanning category labels;
+   assign text by the original column edges, not reconstructed column centres.
+   Dense tables and paired symbol lists retain independent font sizes when
+   body text is enlarged, preserving their column relationships.
+5. Preserve diagrams and display formulas locally. Raster dimensions are taken
+   from their PDF display bounds. A bitmap already inside a diagram is not
+   emitted again. Restore PDF image masks and combine adjacent figure pieces.
+   Atomic figure rows prevent images splitting across pages. An unmapped local
+   mathematical symbol gets a small high-resolution crop, not a page image.
+   Panel fills follow paint order and opacity; floating labels use painted
+   table cells with an explicit source-derived width for reader compatibility.
+6. Reopen the serialized EPUB and account for every extracted non-empty line.
+   Selectable text is compared with the source (only whitespace is ignored).
+   Grouped code/table content is checked for character loss or duplication;
+   individually emitted text is also checked for reordering. Each source unit
+   and bitmap must have exactly one destination. Diagram/formula coverage is
+   recorded separately and must contain the complete source bounding boxes.
+7. Validate local resources, duplicate anchors, heading structure and alignment.
+   Reject near-white text on an insufficiently contrasting inline background.
+   Check overlapping graphic crops and missing vector-only figure regions.
+8. Reflow all pages at 600x850 and 390x700, including 18-point enlarged text on
+   the narrow screen. Reject blank pages, image/text overflow and replacement
+   glyphs. Run EPUBCheck when the local Java and JAR are available.
+
+A failed content, geometry or EPUBCheck gate returns exit code 2. The candidate
+file and diagnostic reports remain available for investigation; a failed
+candidate must not be treated as an accepted conversion. Missing Java/JAR is
+reported as not_run rather than a passed EPUBCheck, and does not pass the gate.
+
+Outputs accompany the EPUB:
+  .layout.json   extracted geometry, decisions, heading features, font warnings
+  .quality.json  source-unit, bitmap, link and heading checks
+  .render.json   reflow checks, page metrics and visual-review status
+  .format.json   EPUBCheck availability and result
+  .check.json    EPUBCheck's native report
+  .review/HASH/  optional page images and overview sheets for this exact EPUB
+
+Automatic checks do not certify every visual relationship. Inspect overview
+sheets and enlarge risk pages before recording human_visual_review as done.
+Record the EPUB hash and inspected pages; do not carry a visual approval to a
+new output hash. Reader engines can differ, so record the engine used.
+
+Scope: PDFs with a usable text layer. An image-only content page requires OCR
+or explicit review and must not be certified as textually complete. Extracted
+text is not OCR ground truth. Figure/formula crops are not counted as selectable
+body text. Complex, ambiguous layouts require review rather than a promise
+that every unseen PDF will convert perfectly.
